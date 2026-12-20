@@ -27,7 +27,7 @@ jobs:
               uses: actions/cache@v4
               with:
                   path: ~/.bun/install/cache
-                  key: ${{ runner.os }}-bun-${{ hashFiles('**/bun.lockb') }}
+                  key: ${{ runner.os }}-bun-${{ hashFiles('bun.lock') }}
                   restore-keys: |
                       ${{ runner.os }}-bun-
 
@@ -38,9 +38,9 @@ jobs:
               uses: actions/cache@v4
               with:
                   path: ~/.cache/ms-playwright
-                  key: ${{ runner.os }}-playwright-${{ hashFiles('**/package.json') }}
+                  key: ${{ runner.os }}-${{ runner.arch }}-playwright-${{ hashFiles('bun.lock') }}
                   restore-keys: |
-                      ${{ runner.os }}-playwright-
+                      ${{ runner.os }}-${{ runner.arch }}-playwright-
 
             - name: Install Playwright browsers
               run: bun run playwright:install
@@ -54,7 +54,7 @@ jobs:
             - name: Start dev server and run tests
               run: |
                   bun src/demo/index.html --port 3000 &
-                  sleep 3
+                  curl --silent --fail --retry 30 --retry-delay 1 --retry-connrefused http://localhost:3000/ > /dev/null
                   bun run test
 
             - name: Upload test results
@@ -62,7 +62,5 @@ jobs:
               uses: actions/upload-artifact@v4
               with:
                   name: playwright-screenshots
-                  path: |
-                      tests/screenshots/
-                      /tmp/*.png
+                  path: tests/screenshots/
                   retention-days: 7

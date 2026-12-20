@@ -100,7 +100,7 @@ describe("Visual Regression Tests", () => {
 		expect(colorPicker.height).toBe(32);
 	});
 
-	test("first input should have rounded top corners", async () => {
+	test("form inputs should use the medium corner radius", async () => {
 		await page.goto(BASE_URL);
 
 		const firstInput = await page
@@ -108,44 +108,46 @@ describe("Visual Regression Tests", () => {
 			.first()
 			.evaluate((el) => {
 				const styles = window.getComputedStyle(el);
+				const radiusMd = getComputedStyle(document.documentElement)
+					.getPropertyValue("--radius-md")
+					.trim();
 				return {
+					radiusMd: parseFloat(radiusMd),
 					borderTopLeftRadius: parseFloat(styles.borderTopLeftRadius),
-					borderTopRightRadius: parseFloat(styles.borderTopRightRadius),
+					borderBottomRightRadius: parseFloat(styles.borderBottomRightRadius),
 				};
 			});
 
-		expect(firstInput.borderTopLeftRadius).toBeGreaterThanOrEqual(12);
-		expect(firstInput.borderTopRightRadius).toBeGreaterThanOrEqual(12);
+		expect(firstInput.radiusMd).toBeGreaterThan(0);
+		expect(firstInput.borderTopLeftRadius).toBe(firstInput.radiusMd);
+		expect(firstInput.borderBottomRightRadius).toBe(firstInput.radiusMd);
 	});
 
+	// DEMO-specific: theme select sets data-theme, CSS supplies the colors
 	test("theme switcher should work", async () => {
 		await page.goto(BASE_URL);
 
-		// Click dark theme button
-		await page.click("#btn-dark");
-		await page.waitForTimeout(200);
+		const bodyBackground = () =>
+			page.evaluate(() => getComputedStyle(document.body).backgroundColor);
 
-		const darkThemeApplied = await page.evaluate(() => {
-			return (
-				document.documentElement.style.getPropertyValue("--background-body") ===
-				"#000000"
-			);
-		});
+		await page.selectOption("#theme-select", "dark");
+		expect(
+			await page.evaluate(() => document.documentElement.dataset.theme),
+		).toBe("dark");
+		expect(await bodyBackground()).toBe("rgb(28, 28, 30)"); // dark --background #1c1c1e;
 
-		expect(darkThemeApplied).toBe(true);
+		await page.selectOption("#theme-select", "light");
+		expect(
+			await page.evaluate(() => document.documentElement.dataset.theme),
+		).toBe("light");
+		expect(await bodyBackground()).toBe("rgb(245, 245, 247)"); // light --background #f5f5f7;
 
-		// Click light theme button
-		await page.click("#btn-light");
-		await page.waitForTimeout(200);
-
-		const lightThemeApplied = await page.evaluate(() => {
-			return (
-				document.documentElement.style.getPropertyValue("--background-body") ===
-				"#ffffff"
-			);
-		});
-
-		expect(lightThemeApplied).toBe(true);
+		await page.selectOption("#theme-select", "auto");
+		expect(
+			await page.evaluate(() =>
+				document.documentElement.hasAttribute("data-theme"),
+			),
+		).toBe(false);
 	});
 
 	test("all viewports should render correctly", async () => {
