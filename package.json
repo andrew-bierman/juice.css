@@ -1,5 +1,4 @@
 {
-	"packageManager": "bun@1.4.4",
 	"name": "juice.css",
 	"version": "0.0.2",
 	"description": "A classless CSS framework inspired by Apple's design system",
@@ -23,8 +22,7 @@
 		"lint:files": "biome lint --write",
 		"playwright:install": "playwright install --with-deps chromium",
 		"pre-commit": "bun scripts/pre-commit.ts",
-		"test": "bun test tests/apple-design.test.ts tests/interactive-elements.test.ts tests/semantic-html.test.ts tests/css-best-practices.test.ts",
-		"test:all": "bun test"
+		"test": "bun test --timeout 30000"
 	},
 	"dependencies": {
 		"prism-themes": "^1.9.0"
@@ -34,11 +32,12 @@
 		"@types/bun": "latest",
 		"@types/prismjs": "^1.26.5",
 		"lefthook": "^2.0.4",
-		"playwright": "^1.56.1",
+		"playwright": "^1.66.1",
 		"prismjs": "^1.30.0",
 		"sort-package-json": "^3.4.0"
 	},
 	"peerDependencies": {
 		"typescript": "^5"
-	}
+	},
+	"packageManager": "bun@1.4.4"
 }

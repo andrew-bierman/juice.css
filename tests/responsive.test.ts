@@ -360,14 +360,13 @@ describe("Responsive Design - All Viewports", () => {
 
 			// Take screenshot for visual verification
 			test("visual snapshot", async () => {
-				const screenshotPath = `/tmp/juice-${viewport.name.toLowerCase().replace(/\s+/g, "-")}-${viewport.width}x${viewport.height}.png`;
+				const screenshotPath = `${import.meta.dir}/screenshots/juice-${viewport.name.toLowerCase().replace(/\s+/g, "-")}-${viewport.width}x${viewport.height}.png`;
 				await page.screenshot({
 					path: screenshotPath,
 					fullPage: true,
 				});
 
-				// Verify screenshot was created
-				expect(screenshotPath).toBeTruthy();
+				expect(await Bun.file(screenshotPath).exists()).toBe(true);
 			});
 		});
 	}

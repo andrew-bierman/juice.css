@@ -3,6 +3,7 @@ node_modules/
 *.log
 out/index.html
 tmp
+tests/screenshots/
 
 # Demo site build artifacts (deployed to Cloudflare)
 dist/
