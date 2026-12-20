@@ -1,5 +1,4 @@
 {
-	"packageManager": "bun@1.4.4",
 	"name": "juice.css",
 	"version": "0.0.2",
 	"description": "A classless CSS framework inspired by Apple's design system",
@@ -39,5 +38,6 @@
 	},
 	"peerDependencies": {
 		"typescript": "^5"
-	}
+	},
+	"packageManager": "bun@1.4.4"
 }

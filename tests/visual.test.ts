@@ -134,13 +134,13 @@ describe("Visual Regression Tests", () => {
 		expect(
 			await page.evaluate(() => document.documentElement.dataset.theme),
 		).toBe("dark");
-		expect(await bodyBackground()).toBe("rgb(28, 28, 30)"); // dark --background #1c1c1e;
+		expect(await bodyBackground()).toBe("rgb(28, 28, 30)"); // dark --background #1c1c1e
 
 		await page.selectOption("#theme-select", "light");
 		expect(
 			await page.evaluate(() => document.documentElement.dataset.theme),
 		).toBe("light");
-		expect(await bodyBackground()).toBe("rgb(245, 245, 247)"); // light --background #f5f5f7;
+		expect(await bodyBackground()).toBe("rgb(245, 245, 247)"); // light --background #f5f5f7
 
 		await page.selectOption("#theme-select", "auto");
 		expect(
