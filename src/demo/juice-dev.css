@@ -1,6 +1,9 @@
 /* Development version - imports source files directly */
 
-/* Default: light theme */
+/* Shared design tokens (typography, spacing, layout, motion, z-index) */
+@import "../lib/tokens.css";
+
+/* Default: light theme colors */
 @import "../lib/variables-light.css";
 
 /* Auto dark mode via media query */
