@@ -10,108 +10,105 @@
  */
 
 import { build, file, write } from "bun";
+import { mkdir, rm } from "node:fs/promises";
+import {
+	composeDistributionCSS,
+	injectVersion,
+	validateCSS,
+	validateThemeParity,
+} from "./build-utils";
+
+const formatKB = (content: string): string =>
+	`${(Buffer.byteLength(content, "utf-8") / 1024).toFixed(2)} KB`;
 
 console.log("📦 Building juice.css...");
 
-// Clean and create directories
-await Bun.$`rm -rf dist && mkdir -p out dist`;
+// Clean dist/ and ensure output directories exist
+await rm("dist", { recursive: true, force: true });
+await Promise.all([
+	mkdir("out", { recursive: true }),
+	mkdir("dist", { recursive: true }),
+]);
 
-// Read package.json for version
-const pkg = await file("package.json").json();
-const version = pkg.version;
+// Read and validate package.json version
+const pkg = (await file("package.json").json()) as { version?: unknown };
+if (typeof pkg.version !== "string" || pkg.version.trim().length === 0) {
+	console.error("❌ Invalid or missing 'version' field in package.json");
+	process.exit(1);
+}
+const version = pkg.version.trim();
 console.log(`📌 Version: ${version}`);
 
-// Read library source files using Bun.file (faster than fs.readFileSync)
-const [lightVars, darkVars, base] = await Promise.all([
+// Read library source files in parallel
+const [tokens, lightVars, darkVars, base] = await Promise.all([
+	file("src/lib/tokens.css").text(),
 	file("src/lib/variables-light.css").text(),
 	file("src/lib/variables-dark.css").text(),
 	file("src/lib/base.css").text(),
 ]);
 
-// Indent content for nested selectors
-const indent = (content: string) =>
-	content
-		.split("\n")
-		.map((line) => (line ? `\t${line}` : line))
-		.join("\n");
-
-// Convert :root to [data-theme="X"] selector
-const toDataTheme = (content: string, theme: "light" | "dark") =>
-	content.replace(/:root\s*\{/, `[data-theme="${theme}"] {`);
-
-// Generate theme-overrides.css content
-const themeOverridesCSS = `/**
- * Theme overrides for manual theme switching via data-theme attribute
- * Auto-generated from variables-light.css and variables-dark.css
- * DO NOT EDIT DIRECTLY - regenerate with: bun run build
- */
-
-/* Force light theme */
-${toDataTheme(lightVars, "light")}
-
-/* Force dark theme */
-${toDataTheme(darkVars, "dark")}
-`;
-
-// Write theme-overrides.css to src/demo/ for dev mode
-await write("src/demo/theme-overrides.css", themeOverridesCSS);
-
-// Build juice.css (auto - switches between light/dark, with data-theme overrides)
-const autoCSS = `${lightVars}
-
-@media (prefers-color-scheme: dark) {
-${indent(darkVars)}
+// Guard against light/dark theme token drift
+const parity = validateThemeParity(lightVars, darkVars);
+if (!parity.valid) {
+	console.error("❌ Light and dark theme variables are out of sync!");
+	if (parity.missingInDark.length > 0) {
+		console.error(
+			`   Missing in variables-dark.css: ${parity.missingInDark.join(", ")}`,
+		);
+	}
+	if (parity.missingInLight.length > 0) {
+		console.error(
+			`   Missing in variables-light.css: ${parity.missingInLight.join(", ")}`,
+		);
+	}
+	process.exit(1);
 }
 
-/* Manual theme overrides via data-theme attribute */
-${toDataTheme(lightVars, "light")}
+// Compose all distribution CSS bundles and dev theme overrides
+const outputs = composeDistributionCSS({
+	tokens,
+	lightVars,
+	darkVars,
+	base,
+});
 
-${toDataTheme(darkVars, "dark")}
+// Validate every generated CSS artifact before writing to disk
+const validationTargets: Array<[string, string]> = [
+	["src/demo/theme-overrides.css", outputs.themeOverrides],
+	["out/juice.css", outputs.auto],
+	["out/juice-light.css", outputs.light],
+	["out/juice-dark.css", outputs.dark],
+	["out/juice.min.css", outputs.autoMin],
+	["out/juice-light.min.css", outputs.lightMin],
+	["out/juice-dark.min.css", outputs.darkMin],
+];
 
-${base}`;
+for (const [label, css] of validationTargets) {
+	const result = validateCSS(css, label);
+	if (!result.valid) {
+		console.error(`❌ CSS validation failed for ${label}:`);
+		for (const error of result.errors) {
+			console.error(`   • ${error}`);
+		}
+		process.exit(1);
+	}
+}
 
-// Build juice-light.css (always light)
-const lightCSS = `${lightVars}\n\n${base}`;
-
-// Build juice-dark.css (always dark)
-const darkCSS = `${darkVars}\n\n${base}`;
-
-// Simple CSS minifier - removes comments, extra whitespace
-const minifyCSS = (css: string): string => {
-	return (
-		css
-			// Remove comments
-			.replace(/\/\*[\s\S]*?\*\//g, "")
-			// Remove newlines and extra spaces
-			.replace(/\s+/g, " ")
-			// Remove space around special chars
-			.replace(/\s*([{}:;,>~+])\s*/g, "$1")
-			// Remove trailing semicolons before }
-			.replace(/;}/g, "}")
-			// Remove leading/trailing whitespace
-			.trim()
-	);
-};
-
-// Minify CSS files
-const autoCSSMin = minifyCSS(autoCSS);
-const lightCSSMin = minifyCSS(lightCSS);
-const darkCSSMin = minifyCSS(darkCSS);
-
-// Write CSS files to both directories (parallel)
+// Write theme-overrides.css and all CSS bundles in parallel
 await Promise.all([
+	write("src/demo/theme-overrides.css", outputs.themeOverrides),
 	// out/ - unminified
-	write("out/juice.css", autoCSS),
-	write("out/juice-light.css", lightCSS),
-	write("out/juice-dark.css", darkCSS),
+	write("out/juice.css", outputs.auto),
+	write("out/juice-light.css", outputs.light),
+	write("out/juice-dark.css", outputs.dark),
 	// out/ - minified
-	write("out/juice.min.css", autoCSSMin),
-	write("out/juice-light.min.css", lightCSSMin),
-	write("out/juice-dark.min.css", darkCSSMin),
+	write("out/juice.min.css", outputs.autoMin),
+	write("out/juice-light.min.css", outputs.lightMin),
+	write("out/juice-dark.min.css", outputs.darkMin),
 	// dist/ (for Cloudflare)
-	write("dist/juice.css", autoCSS),
-	write("dist/juice-light.css", lightCSS),
-	write("dist/juice-dark.css", darkCSS),
+	write("dist/juice.css", outputs.auto),
+	write("dist/juice-light.css", outputs.light),
+	write("dist/juice-dark.css", outputs.dark),
 ]);
 
 // Build HTML for dist/ - Bun automatically bundles all <script> and <link> tags
@@ -131,16 +128,19 @@ if (!distHTMLResult.success) {
 
 // Inject version into dist/index.html (replace {{VERSION}} placeholders)
 const distHTML = await file("dist/index.html").text();
-const versionedHTML = distHTML.replaceAll("{{VERSION}}", version);
+const versionedHTML = injectVersion(distHTML, version);
 await write("dist/index.html", versionedHTML);
 
 console.log("✅ Build complete!");
 console.log("\n📦 Distribution files (out/) - CSS only for GitHub/CDN:");
-console.log("   • out/juice.css (auto light/dark)");
-console.log("   • out/juice-light.css");
-console.log("   • out/juice-dark.css");
-console.log("   • out/juice.min.css (minified)");
-console.log("   • out/juice-light.min.css (minified)");
-console.log("   • out/juice-dark.min.css (minified)");
+console.log(
+	`   • out/juice.css (${formatKB(outputs.auto)}) / out/juice.min.css (${formatKB(outputs.autoMin)})`,
+);
+console.log(
+	`   • out/juice-light.css (${formatKB(outputs.light)}) / out/juice-light.min.css (${formatKB(outputs.lightMin)})`,
+);
+console.log(
+	`   • out/juice-dark.css (${formatKB(outputs.dark)}) / out/juice-dark.min.css (${formatKB(outputs.darkMin)})`,
+);
 console.log("\n🌐 Demo site files (dist/) - bundled by Bun:");
 console.log("   • dist/index.html + JS/CSS assets (auto-hashed)");
